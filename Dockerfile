@@ -1,6 +1,6 @@
 # worker-whisper - Transcrição via Whisper + GPU
 # Base com PyTorch e CUDA (funciona em CPU se GPU não disponível)
-FROM pytorch/pytorch:2.4.0-cuda12.1-cudnn9-runtime
+FROM pytorch/pytorch:2.7.0-cuda12.8-cudnn9-runtime
 
 WORKDIR /app
 
