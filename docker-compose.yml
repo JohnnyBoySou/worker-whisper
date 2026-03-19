@@ -1,0 +1,24 @@
+services:
+  lai-worker-whisper:
+    build: .
+    container_name: lai-worker-whisper
+    ports:
+      - "8765:8765"
+    env_file:
+      - .env
+    environment:
+      - PORT=8765
+    volumes:
+      # Cache do modelo Whisper (persiste entre restarts)
+      - whisper-cache:/app/.cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [ gpu ]
+    restart: unless-stopped
+
+volumes:
+  whisper-cache:
