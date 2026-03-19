@@ -37,7 +37,16 @@ t0 = time.time()
 model = whisper.load_model(MODEL_NAME, device=DEVICE)
 print(f"[worker-whisper] Modelo pronto em {time.time() - t0:.1f}s")
 
-app = FastAPI(title="worker-whisper", version="1.0.0")
+app = FastAPI(
+    title="worker-whisper",
+    version="1.0.0",
+    description=(
+        "Serviço de transcrição de áudio usando OpenAI Whisper com aceleração GPU.\n\n"
+        "Recebe arquivos de áudio (WAV, MP3, OGG, FLAC) e retorna a transcrição em texto.\n\n"
+        "**Autenticação:** se `API_KEY` estiver configurado, todas as requisições "
+        "(exceto `/health` e `/docs`) exigem o header `X-API-Key`."
+    ),
+)
 
 
 # ---------------------------------------------------------------------------
@@ -59,7 +68,25 @@ async def auth_middleware(request: Request, call_next):
 # Endpoints
 # ---------------------------------------------------------------------------
 
-@app.get("/health")
+@app.get(
+    "/health",
+    summary="Health check",
+    description="Verifica se o serviço está ativo e retorna o modelo e device em uso.",
+    response_description="Status do serviço",
+    responses={
+        200: {
+            "content": {
+                "application/json": {
+                    "example": {
+                        "status": "ok",
+                        "model": "large",
+                        "device": "cuda",
+                    }
+                }
+            }
+        }
+    },
+)
 def health():
     return {
         "status": "ok",
@@ -68,17 +95,57 @@ def health():
     }
 
 
-@app.post("/transcribe")
+@app.post(
+    "/transcribe",
+    summary="Transcrever áudio",
+    response_description="Texto transcrito com metadados",
+    responses={
+        200: {
+            "content": {
+                "application/json": {
+                    "example": {
+                        "text": "Olá, tudo bem?",
+                        "language": "pt",
+                        "elapsed_ms": 320,
+                    }
+                }
+            }
+        },
+        401: {
+            "description": "API_KEY configurado e header X-API-Key ausente ou inválido",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Unauthorized"}
+                }
+            },
+        },
+        422: {
+            "description": "Arquivo de áudio inválido ou corrompido",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Erro ao decodificar áudio: ..."}
+                }
+            },
+        },
+        500: {
+            "description": "Erro interno na transcrição",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Erro na transcrição: ..."}
+                }
+            },
+        },
+    },
+)
 async def transcribe(
-    audio: UploadFile = File(...),
-    language: str = Form("pt"),
+    audio: UploadFile = File(..., description="Arquivo de áudio (WAV, MP3, OGG, FLAC)"),
+    language: str = Form("pt", description="Código do idioma ISO 639-1 (ex: pt, en, es)"),
 ):
     """
-    Recebe arquivo de áudio (WAV, MP3, OGG, FLAC, etc.) e retorna transcrição.
+    Recebe um arquivo de áudio e retorna a transcrição usando Whisper.
 
-    Form fields:
-      - audio    : arquivo de áudio
-      - language : código de idioma (padrão: pt)
+    O áudio é convertido para mono 16kHz internamente. Suporta qualquer formato
+    que o ffmpeg/soundfile consiga decodificar.
     """
     t_start = time.time()
 
