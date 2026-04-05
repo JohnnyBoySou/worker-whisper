@@ -1,7 +1,8 @@
 services:
-  lai-worker-whisper:
+  worker-whisper:
     build: .
-    container_name: lai-worker-whisper
+    container_name: worker-whisper
+    #runtime: nvidia
     ports:
       - "8765:8765"
     env_file:
@@ -19,6 +20,12 @@ services:
               count: 1
               capabilities: [ gpu ]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8765/health')"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
 
 volumes:
   whisper-cache:
