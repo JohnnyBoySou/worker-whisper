@@ -2,16 +2,31 @@ services:
   worker-whisper:
     build: .
     container_name: worker-whisper
+    # DESATIVADO: tráfego migrado para a instância CPU (docker-compose.cpu.yml, assume a :8765).
+    # Sob profile "gpu" → NÃO sobe com `docker compose up`. Para reativar a GPU:
+    #   1) derrube a CPU da 8765   2) docker compose -f docker-compose.yml --profile gpu up -d
+    profiles: ["gpu"]
     #runtime: nvidia
     ports:
       - "8765:8765"
     env_file:
       - .env
+    # faster-whisper na GPU (int8_float16 ≈ ~2GB vs 5GB do openai). MESMO medium, rápido,
+    # e sobra VRAM pro SER também ficar na GPU → config dos 18s viável.
     environment:
       - PORT=8765
+      - WHISPER_MODEL=medium
+      - WHISPER_DEVICE=cuda
+      - WHISPER_COMPUTE=int8_float16
+      - WHISPER_NUM_WORKERS=2
+      # Vazão p/ telefonia: beam_size=1 (~1.5-2x) + VAD pula silêncio.
+      # Reverter p/ acurácia máxima: BEAM_SIZE=5, VAD=0.
+      - WHISPER_BEAM_SIZE=1
+      - WHISPER_VAD=1
+    command: ["bash","-lc","pip install -q faster-whisper && uvicorn main_fw:app --host 0.0.0.0 --port 8765"]
     volumes:
-      # Cache do modelo Whisper (persiste entre restarts)
       - whisper-cache:/app/.cache
+      - ./main_fw.py:/app/main_fw.py
     deploy:
       resources:
         reservations:

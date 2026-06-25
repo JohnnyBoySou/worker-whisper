@@ -1,0 +1,44 @@
+services:
+  worker-whisper-cpu:
+    build: .
+    image: worker-whisper-worker-whisper
+    container_name: worker-whisper-cpu
+    ports:
+      # assume a porta 8765 (antes era a instância GPU) → meetcore aponta pra cá sem mudar nada.
+      # 8767 mantida pra teste direto.
+      - "8765:8767"
+      - "8767:8767"
+    env_file:
+      - .env
+    # faster-whisper na CPU (CTranslate2 int8). Sem GPU reservada de propósito —
+    # instância de teste só pra medir latência/throughput em CPU.
+    environment:
+      - PORT=8767
+      - WHISPER_MODEL=medium
+      - WHISPER_DEVICE=cpu
+      - WHISPER_COMPUTE=int8
+      # Ponto ótimo medido (modelo medium/int8, máquina de 32 cores):
+      # 8t/2w = melhor equilíbrio latência única (~1.57s) x throughput (~8.6x RT agregado).
+      # Pra fila pura de muitos áudios, 4t/4w rende ~6% mais de throughput.
+      - WHISPER_CPU_THREADS=8
+      - WHISPER_NUM_WORKERS=2
+      # Vazão p/ telefonia: beam_size=1 (~1.5-2x) + VAD pula silêncio (ganho enorme
+      # em ligações com muita espera). Reverter p/ acurácia máxima: BEAM_SIZE=5, VAD=0.
+      - WHISPER_BEAM_SIZE=1
+      - WHISPER_VAD=1
+    command: ["bash","-lc","pip install -q faster-whisper && uvicorn main_fw:app --host 0.0.0.0 --port 8767"]
+    volumes:
+      - whisper-cache:/app/.cache
+      - ./main_fw.py:/app/main_fw.py
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8767/health')"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+volumes:
+  whisper-cache:
+    external: true
+    name: worker-whisper_whisper-cache
